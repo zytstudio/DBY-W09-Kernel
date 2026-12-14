@@ -13,8 +13,12 @@
 #                    registry mirror from mainland China, e.g.
 #                    docker.m.daocloud.io/library/ubuntu:22.04
 #   APT_MIRROR       e.g. mirrors.tuna.tsinghua.edu.cn (rewrites sources.list)
-#   UBUNTU_ARCHIVE   mirror for the toolchain .debs, default
-#                    http://archive.ubuntu.com/ubuntu
+#   UBUNTU_SNAPSHOT  snapshot.ubuntu.com date for the toolchain .debs (default
+#                    20261101T000000Z). The live archive drops superseded
+#                    -updates packages, so the pinned binutils version is only
+#                    guaranteed to exist on the snapshot.
+#   UBUNTU_ARCHIVE   full archive URL for the toolchain .debs, overrides
+#                    UBUNTU_SNAPSHOT (empty means "use the snapshot")
 #
 # No `# syntax=docker/dockerfile:1` line on purpose: that would make the build
 # pull an extra frontend image from Docker Hub, which is not reachable from
@@ -24,7 +28,8 @@ FROM ${BASE_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG APT_MIRROR=archive.ubuntu.com
-ARG UBUNTU_ARCHIVE=http://archive.ubuntu.com/ubuntu
+ARG UBUNTU_SNAPSHOT=20261101T000000Z
+ARG UBUNTU_ARCHIVE=
 
 LABEL org.opencontainers.image.title="dby-w09-kernel-builder" \
       org.opencontainers.image.description="Build environment for the Huawei MatePad 11 (DBY-W09) kernel: clang 11.1.0-6, binutils 2.38, kbuild and patch tooling" \
@@ -57,7 +62,8 @@ RUN set -eux; \
 # in /opt/dby-toolchain and the host's toolchain/ (if any) stays untouched.
 COPY scripts/fetch_toolchain.sh /opt/dby-src/scripts/fetch_toolchain.sh
 RUN set -eux; \
-    DBY_TOOLCHAIN="$DBY_TOOLCHAIN" UBUNTU_ARCHIVE="$UBUNTU_ARCHIVE" \
+    DBY_TOOLCHAIN="$DBY_TOOLCHAIN" \
+      UBUNTU_SNAPSHOT="$UBUNTU_SNAPSHOT" UBUNTU_ARCHIVE="$UBUNTU_ARCHIVE" \
       /opt/dby-src/scripts/fetch_toolchain.sh; \
     rm -rf /opt/dby-src "$DBY_TOOLCHAIN"/debs
 

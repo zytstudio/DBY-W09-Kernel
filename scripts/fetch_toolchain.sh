@@ -13,10 +13,17 @@
 #   DBY_TOOLCHAIN    install prefix (default: <repo>/toolchain). The docker image
 #                    sets it to /opt/dby-toolchain, so `make bootstrap` inside a
 #                    container neither touches the host tree nor downloads again.
-#   UBUNTU_ARCHIVE   use a mirror (default http://archive.ubuntu.com/ubuntu)
+#   UBUNTU_SNAPSHOT  snapshot date to fetch from (default 20261101T000000Z).
+#                    snapshot.ubuntu.com keeps every package version forever,
+#                    while the live archive drops superseded -updates files: the
+#                    pinned binutils 2.38-4ubuntu2.12 disappeared from
+#                    archive.ubuntu.com in December 2026 and broke fresh builds.
+#   UBUNTU_ARCHIVE   full archive URL, overrides UBUNTU_SNAPSHOT (e.g.
+#                    http://archive.ubuntu.com/ubuntu or a local mirror)
 set -euo pipefail
 WS=$(cd "$(dirname "$0")/.." && pwd)
-ARCHIVE=${UBUNTU_ARCHIVE:-http://archive.ubuntu.com/ubuntu}
+SNAPSHOT=${UBUNTU_SNAPSHOT:-20261101T000000Z}
+ARCHIVE=${UBUNTU_ARCHIVE:-https://snapshot.ubuntu.com/ubuntu/$SNAPSHOT}
 TC=${DBY_TOOLCHAIN:-$WS/toolchain}
 DEBS=$TC/debs
 ROOT=$TC/root
@@ -90,7 +97,15 @@ for entry in "${PKGS[@]}"; do
   IFS='|' read -r path name sha <<<"$entry"
   if [ ! -f "$DEBS/$name" ]; then
     echo "== downloading $name"
-    curl -fL --retry 3 -o "$DEBS/$name.part" "$ARCHIVE/$path"
+    if ! curl -fL --retry 3 -o "$DEBS/$name.part" "$ARCHIVE/$path"; then
+      rm -f "$DEBS/$name.part"
+      echo "error: cannot download $ARCHIVE/$path" >&2
+      echo "       the archive may have rotated this package away." >&2
+      echo "       keep the pinned version by using the snapshot archive:" >&2
+      echo "         UBUNTU_SNAPSHOT=20261101T000000Z scripts/fetch_toolchain.sh" >&2
+      echo "       or use a mirror: UBUNTU_ARCHIVE=http://archive.ubuntu.com/ubuntu" >&2
+      exit 1
+    fi
     mv "$DEBS/$name.part" "$DEBS/$name"
   fi
   if ! echo "$sha  $DEBS/$name" | sha256sum -c -; then

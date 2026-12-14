@@ -88,8 +88,17 @@ Additional local fixups carried by the patches:
 | `libllvm11` | 11.1.0-6 | `706483d52db1d89826719b0f9095de1c375b2d5a02526587618c4452e2b859c4` |
 | `binutils-aarch64-linux-gnu` | 2.38-4ubuntu2.12 | `8b27d0c3811c025f76ee8683eb0c13bc57ec335fdfedc86d256c30c52a8b3982` |
 
-`scripts/fetch_toolchain.sh` downloads these from `archive.ubuntu.com` and
-unpacks them with `dpkg-deb -x` into `toolchain/root` (no root, no apt install).
+`scripts/fetch_toolchain.sh` downloads them from
+`https://snapshot.ubuntu.com/ubuntu/20261101T000000Z/` (an immutable snapshot)
+and unpacks them with `dpkg-deb -x` into `toolchain/root` (no root, no apt
+install).
+
+The snapshot matters: `binutils-aarch64-linux-gnu 2.38-4ubuntu2.12` is a
+`jammy-updates` package, and the live archive deletes superseded point releases.
+It disappeared from `archive.ubuntu.com` in December 2026, which broke every
+fresh image build with a 404. The snapshot keeps the exact file forever;
+`UBUNTU_SNAPSHOT=<date>` moves the pin, `UBUNTU_ARCHIVE=<url>` overrides it
+entirely (e.g. a local mirror).
 
 Verified strings: `Ubuntu clang version 11.1.0-6` and
 `GNU ld (GNU Binutils for Ubuntu) 2.38`.

@@ -200,8 +200,10 @@ Details:
 - registry: the base image is pulled from Docker Hub (`ubuntu:22.04`), which is
   not reachable from mainland China; build from a mirror instead:
   `DBY_BASE_IMAGE=docker.m.daocloud.io/library/ubuntu:22.04 docker/run.sh --build`;
-- slow apt/deb downloads: `DBY_APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
-  DBY_UBUNTU_ARCHIVE=https://mirrors.tuna.tsinghua.edu.cn/ubuntu docker/run.sh --build`;
+- slow apt downloads: `DBY_APT_MIRROR=mirrors.tuna.tsinghua.edu.cn docker/run.sh --build`.
+  The toolchain itself comes from the immutable `snapshot.ubuntu.com` archive;
+  only override `DBY_UBUNTU_ARCHIVE=<mirror>` if the snapshot is unreachable, and
+  expect a 404 there if the mirror already dropped `binutils 2.38-4ubuntu2.12`;
 - arm64 host (Apple silicon): `DBY_PLATFORM=linux/amd64` (qemu emulation, very
   slow, only useful to validate the flow);
 - offline / restricted network: `KSU_DIR=./KSU` (KernelSU tree inside the repo)
@@ -336,6 +338,8 @@ or `userdata`.
 | After Anland connects, deniald reports missing `EGL_ANDROID_native_fence_sync` | Mesa in the container selected llvmpipe (no Adreno/kgsl or virgl); this is a userspace GPU configuration issue, not the kernel |
 | `permission denied while trying to connect to the Docker daemon socket` | Your user is not in the `docker` group: `sudo usermod -aG docker $USER`, then log in again |
 | `out/` and `artifacts/` are owned by root after a container build | A plain `sudo docker run` was used; `sudo chown -R $USER:$USER out artifacts output`. `docker/run.sh` passes `--user $(id -u):$(id -g)` for you |
+| `curl: (22) The requested URL returned error: 404` for a toolchain deb | Ubuntu removed `binutils-aarch64-linux-gnu 2.38-4ubuntu2.12` from `archive.ubuntu.com` (`-updates` keeps only the newest point release). The default now pulls from the immutable `snapshot.ubuntu.com` archive; if you overrode `UBUNTU_ARCHIVE` / `DBY_UBUNTU_ARCHIVE`, drop it, or bump the version and `sha256` together |
+| `docker/run.sh` fails with `mkdir /home/<user>/.docker: permission denied` or `buildx/activity/...: permission denied` | `$HOME` is not writable here (sandbox, CI, read-only home). The script falls back to `DOCKER_CONFIG=<repo>/.cache/docker` and prints a note; pass `DOCKER_CONFIG=/tmp/docker` to choose it yourself |
 | `docker build` fails with `dial tcp ... i/o timeout` on `registry-1.docker.io` | The base image cannot be pulled; use a registry mirror: `DBY_BASE_IMAGE=docker.m.daocloud.io/library/ubuntu:22.04 docker/run.sh --build` |
 | `docker build` stalls in `apt-get` or while downloading the debs | Use a mirror: `DBY_APT_MIRROR=mirrors.tuna.tsinghua.edu.cn DBY_UBUNTU_ARCHIVE=https://mirrors.tuna.tsinghua.edu.cn/ubuntu docker/run.sh --build` |
 | Cloning KernelSU fails inside the container | Put a KernelSU tree in the repo and use `KSU_DIR=./KSU docker/run.sh` (or `KSU_TARBALL=./xxx.tar.gz`) |

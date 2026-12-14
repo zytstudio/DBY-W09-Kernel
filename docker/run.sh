@@ -27,7 +27,10 @@
 #                      docker.m.daocloud.io/library/ubuntu:22.04 (Docker Hub may
 #                      be unreachable from mainland China)
 #   DBY_APT_MIRROR     apt mirror for the image build, e.g. mirrors.tuna.tsinghua.edu.cn
-#   DBY_UBUNTU_ARCHIVE mirror for the toolchain debs
+#   DBY_UBUNTU_SNAPSHOT snapshot.ubuntu.com date for the toolchain debs
+#                      (default 20261101T000000Z; the live archive drops
+#                      superseded versions, which breaks the pinned binutils)
+#   DBY_UBUNTU_ARCHIVE full archive URL for the toolchain debs (overrides above)
 #   DBY_PLATFORM       --platform for `docker build`, e.g. linux/amd64 on arm64
 #   KSU_URL, KSU_COMMIT, KSU_DIR, KSU_TARBALL, DBY_SKIP_SHA, PERM_MODE, PERM_DELAY
 #                      forwarded to the scripts inside the container when set
@@ -95,6 +98,24 @@ if [ -n "$TARBALL" ]; then
   TARBALL=$(cd "$(dirname "$TARBALL")" && pwd)/$(basename "$TARBALL")
 fi
 
+# Some environments mount $HOME read-only (sandboxes, CI): the docker CLI then
+# fails on "mkdir $HOME/.docker: permission denied" before it can even talk to
+# the daemon.  Fall back to a writable config inside the workspace.
+if [ -z "${DOCKER_CONFIG:-}" ]; then
+  docker_config_ok() {
+    [ -n "${HOME:-}" ] || return 1
+    mkdir -p "$HOME/.docker" 2>/dev/null || return 1
+    : > "$HOME/.docker/.dby-write-test" 2>/dev/null || return 1
+    rm -f "$HOME/.docker/.dby-write-test" 2>/dev/null
+    return 0
+  }
+  if ! docker_config_ok; then
+    export DOCKER_CONFIG="$WS/.cache/docker"
+    mkdir -p "$DOCKER_CONFIG"
+    echo "note: \$HOME/.docker is not writable, using DOCKER_CONFIG=$DOCKER_CONFIG"
+  fi
+fi
+
 command -v "$DOCKER" >/dev/null 2>&1 || {
   echo "error: '$DOCKER' not found." >&2
   echo "       install docker (or podman: DOCKER=podman docker/run.sh ...)" >&2
@@ -108,6 +129,7 @@ build_image() {
   if [ -n "${DBY_PLATFORM:-}" ]; then a+=(--platform "$DBY_PLATFORM"); fi
   if [ -n "${DBY_BASE_IMAGE:-}" ]; then a+=(--build-arg "BASE_IMAGE=$DBY_BASE_IMAGE"); fi
   if [ -n "${DBY_APT_MIRROR:-}" ]; then a+=(--build-arg "APT_MIRROR=$DBY_APT_MIRROR"); fi
+  if [ -n "${DBY_UBUNTU_SNAPSHOT:-}" ]; then a+=(--build-arg "UBUNTU_SNAPSHOT=$DBY_UBUNTU_SNAPSHOT"); fi
   if [ -n "${DBY_UBUNTU_ARCHIVE:-}" ]; then a+=(--build-arg "UBUNTU_ARCHIVE=$DBY_UBUNTU_ARCHIVE"); fi
   echo "== building image $IMAGE (first build: apt packages + pinned toolchain)"
   if ! "$DOCKER" build ${a[@]+"${a[@]}"} -f "$WS/docker/Dockerfile" -t "$IMAGE" "$WS"; then

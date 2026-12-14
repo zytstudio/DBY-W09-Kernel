@@ -26,6 +26,10 @@ fi
 
 LD_LIBRARY_PATH="$TOOLCHAIN/root/usr/lib/x86_64-linux-gnu:$TOOLCHAIN/root/usr/lib/llvm-11/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH
+# Same PATH as scripts/env.sh, so `docker/run.sh --shell` can use clang and the
+# cross binutils without sourcing anything first.
+PATH="$TOOLCHAIN/root/usr/lib/llvm-11/bin:$TOOLCHAIN/root/usr/bin:$PATH"
+export PATH
 
 echo "== dby builder"
 echo "   clang: $("$CLANG" --version | head -1)"

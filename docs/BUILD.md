@@ -177,8 +177,10 @@ make docker                         # 等价于 docker/run.sh
   Fedora/SELinux 上读不到仓库时用 `DBY_DOCKER_ARGS='--security-opt label=disable'`；
 - 镜像仓库：默认从 Docker Hub 拉 `ubuntu:22.04`，国内经常连不上。换镜像：
   `DBY_BASE_IMAGE=docker.m.daocloud.io/library/ubuntu:22.04 docker/run.sh --build`；
-- 国内网络：`DBY_APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
-  DBY_UBUNTU_ARCHIVE=https://mirrors.tuna.tsinghua.edu.cn/ubuntu docker/run.sh --build`；
+- 国内网络：`DBY_APT_MIRROR=mirrors.tuna.tsinghua.edu.cn docker/run.sh --build`；工具链默认
+  从 `snapshot.ubuntu.com`（不可变快照）取，速度快于临时镜像，只有连不上时才需要
+  `DBY_UBUNTU_ARCHIVE=<镜像>`——注意镜像上的 `binutils 2.38-4ubuntu2.12` 可能已被清理，
+  会 404；
 - arm64 主机（Apple silicon）：`DBY_PLATFORM=linux/amd64`，走 qemu 模拟，很慢，只建议
   用来验证流程；
 - 离线 / 网络受限：`KSU_DIR=./KSU`（把 KernelSU 树放进仓库）或
@@ -303,6 +305,8 @@ scripts/test_image.sh output/boot_ksu-droidspaces_permissive.img
 | Anland 连上后 deniald 报 `EGL_ANDROID_native_fence_sync` 缺失 | 容器里 Mesa 用了 llvmpipe（没走 Adreno/kgsl 或 virgl），是用户态 GPU 配置问题，不是内核 |
 | `permission denied while trying to connect to the Docker daemon socket` | 当前用户不在 `docker` 组：`sudo usermod -aG docker $USER`，重新登录后生效 |
 | 容器构建后 `out/`、`artifacts/` 里的文件属主是 root | 用 `sudo docker run` 直接跑过；`sudo chown -R $USER:$USER out artifacts output`。平时用 `docker/run.sh`，它自带 `--user $(id -u):$(id -g)` |
+| `curl: (22) The requested URL returned error: 404`（工具链 deb） | `binutils-aarch64-linux-gnu 2.38-4ubuntu2.12` 被 Ubuntu 从 `archive.ubuntu.com` 清理了（`-updates` 只留最新点版本）。默认已经改从不可变快照 `snapshot.ubuntu.com` 取；如果你覆盖了 `UBUNTU_ARCHIVE`/`DBY_UBUNTU_ARCHIVE` 指到镜像站，去掉它，或者把版本/`sha256` 一起升到镜像上现有的版本 |
+| `docker/run.sh` 报 `mkdir /home/<user>/.docker: permission denied` 或 `buildx/activity/...: permission denied` | `$HOME` 在这个环境里不可写（沙箱、CI、只读家目录）。脚本会自动回退到 `DOCKER_CONFIG=<repo>/.cache/docker` 并打印一行 note；想手动指定就 `DOCKER_CONFIG=/tmp/docker docker/run.sh ...` |
 | `docker build` 报 `dial tcp ... i/o timeout` 访问 `registry-1.docker.io` | 拉不到基础镜像；用镜像仓库：`DBY_BASE_IMAGE=docker.m.daocloud.io/library/ubuntu:22.04 docker/run.sh --build` |
 | `docker build` 卡在 `apt-get` 或下载 deb | 换国内镜像：`DBY_APT_MIRROR=mirrors.tuna.tsinghua.edu.cn DBY_UBUNTU_ARCHIVE=https://mirrors.tuna.tsinghua.edu.cn/ubuntu docker/run.sh --build` |
 | 容器里 clone KernelSU 失败 | 把 KernelSU 树放进仓库，`KSU_DIR=./KSU docker/run.sh`（或 `KSU_TARBALL=./xxx.tar.gz`） |
